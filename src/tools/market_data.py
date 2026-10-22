@@ -28,6 +28,14 @@ def register_market_data_tools(mcp: FastMCP):
             get_quote,
         )
 
+        # Update focus ticker when researching a symbol
+        if symbol:
+            try:
+                from src.research import set_focus_ticker
+                set_focus_ticker(symbol)
+            except Exception:
+                pass
+
         if type == "quote":
             if not symbol:
                 return {"error": "symbol is required for quote"}

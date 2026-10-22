@@ -5,6 +5,7 @@ import contextlib
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from mcp.server.fastmcp import FastMCP
+from starlette.routing import Route
 
 from src.db import create_tables, engine
 from src.scheduler import start_scheduler
@@ -17,15 +18,21 @@ mcp = FastMCP(
     stateless_http=True,  # Required for Railway (no sticky sessions)
 )
 
+# Register MCP tools (Claude surface)
+register_all_tools(mcp)
+
+# Build the MCP ASGI app (this also creates the session manager)
+_mcp_starlette = mcp.streamable_http_app()
+
 
 # --- FastAPI App (OpenBB Workspace + health + auth) ---
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
     await create_tables()
     start_scheduler()
-    # Mount MCP inside lifespan so session manager is active
-    app.mount("/mcp", mcp.streamable_http_app())
-    yield
+    # Start the MCP session manager lifecycle
+    async with mcp.session_manager.run():
+        yield
     await engine.dispose()
 
 
@@ -37,14 +44,18 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["https://pro.openbb.co", "http://localhost:8000"],
+    allow_origins=["*"],  # OpenBB Workspace + Cloudflare tunnel + localhost
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Register MCP tools (Claude surface)
-register_all_tools(mcp)
+# Mount the MCP handler at /mcp by extracting the route handler from the Starlette app
+# (avoids sub-app lifespan issues — we manage the session manager in our own lifespan)
+for route in _mcp_starlette.routes:
+    if isinstance(route, Route) and route.path == "/mcp":
+        app.routes.insert(0, Route("/mcp", endpoint=route.endpoint))
+        break
 
 # Register REST endpoints (OpenBB Workspace surface)
 register_all_widgets(app)
@@ -56,6 +67,14 @@ app.include_router(schwab_router)
 # Dashboard (Wave Terminal widget)
 from src.dashboard import router as dashboard_router
 app.include_router(dashboard_router)
+
+# Research Hub (focus-ticker synced panels)
+from src.research import router as research_router
+app.include_router(research_router)
+
+# OpenBB Agent (Claude copilot — optional, requires ANTHROPIC_API_KEY)
+from src.agent import router as agent_router
+app.include_router(agent_router)
 
 
 # Health check

@@ -12,3 +12,6 @@ cryptography>=44.0.0
 python-jose>=3.3.0
 pandas>=2.2.0
 numpy>=1.26.0
+anthropic>=0.42.0
+sse-starlette>=2.1.2
+openbb-ai>=1.7.5

@@ -89,5 +89,12 @@ class OrderInput(BaseModel):
 
 
 def validate_ticker(ticker: str) -> str:
-    """Quick ticker validation — returns cleaned uppercase ticker or raises."""
-    return TickerInput(ticker=ticker).ticker
+    """Quick ticker validation — returns cleaned uppercase ticker or raises.
+    Also updates the research focus ticker so all panels auto-sync."""
+    cleaned = TickerInput(ticker=ticker).ticker
+    try:
+        from src.research import set_focus_ticker
+        set_focus_ticker(cleaned)
+    except Exception:
+        pass
+    return cleaned

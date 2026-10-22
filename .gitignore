@@ -14,3 +14,11 @@ venv/
 .vscode/
 *.swp
 *.swo
+.secrets/
+*.env*
+
+# II-605 generated files and local backups
+*.bak
+*.bak-*
+*.log
+.pytest_cache/
